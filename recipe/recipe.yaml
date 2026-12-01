@@ -2,10 +2,10 @@ schema_version: 1
 
 context:
   version: "0.12.1"
-  build: 1
+  build: 2
 
-package:
-  name: jaxlib
+recipe:
+  name: jaxlib-split
   version: ${{ version }}
 
 source:
@@ -19,125 +19,159 @@ source:
 
 build:
   number: ${{ build if cuda_compiler_version == "None" else build + 200 }}
-  string: ${{ "cpu" if cuda_compiler_version == "None" else "cuda" + (cuda_compiler_version | replace('.', '')) }}_py${{ python | version_to_buildstring }}h${{ hash }}_${{ build if cuda_compiler_version == "None" else build + 200 }}
   skip: match(python, "<3.12") or win
 
-requirements:
-  build:
-    - ${{ compiler('c') }}
-    - ${{ stdlib("c") }}
-    - ${{ compiler('cxx') }}
-    - if: cuda_compiler_version != "None"
-      then:
-        - ${{ compiler('cuda') }}
-        - pkgconf
-        - rsync
-    - if: linux
-      then:
-        - vim  # needs xxd binary
-    - if: host_platform == "linux-64"
-      then:
-        # Otherwise clang picks the wrong GCC header directory
-        - libstdcxx-devel_${{ host_platform }} >=15.2
-    - if: build_platform != host_platform
-      then:
+outputs:
+  - staging:
+      name: jaxlib-build
+    build:
+      script: build.sh
+    requirements:
+      build:
+        - ${{ compiler('c') }}
+        - ${{ stdlib("c") }}
+        - ${{ compiler('cxx') }}
+        - if: cuda_compiler_version != "None"
+          then:
+            - ${{ compiler('cuda') }}
+            - pkgconf
+            - rsync
+        - if: linux
+          then:
+            - vim  # needs xxd binary
+        - if: host_platform == "linux-64"
+          then:
+            # Otherwise clang picks the wrong GCC header directory
+            - libstdcxx-devel_${{ host_platform }} >=15.2
+        - if: build_platform != host_platform
+          then:
+            - python
+            - cross-python_${{ host_platform }}
+            - numpy
+            - zlib
+        - if: unix
+          then:
+            # Conda clang config files inject "<CFGDIR>/../include" (BUILD_PREFIX/include),
+            # which causes Bazel absolute include checks to report build_env paths.
+            - clang-no-conda-cfg
+        - unzip
+        # Keep bazel listed twice here to help the migrators track dependencies
+        - bazel
+        - bazel 9.2.*
+        - bazel-toolchain >=0.5.8
+        # need protoc
+        - libprotobuf
+        - libprotobuf-static
+        # needs protoc-gen-grpc
+        - libgrpc
+        # needs flatc
+        - flatbuffers
+        # list libabseil here to ensure pinning correctly
+        - libabseil
+        - sed
+      host:
+        - if: cuda_compiler_version != "None"
+          then:
+            - cuda-cudart-dev
+            - cuda-cupti-dev
+            - cuda-nvrtc-dev
+            - cuda-nvcc-tools
+            - cuda-nvml-dev
+            - cuda-nvtx-dev
+            - cuda-version ${{ cuda_compiler_version }}.*
+            - cudnn
+            - libcublas-dev
+            - libcufft-dev
+            - libcurand-dev
+            - libcusolver-dev
+            - libcusparse-dev
+            - libnvjitlink-dev
+            - nccl
         - python
-        - cross-python_${{ host_platform }}
+        - pip
         - numpy
+        - setuptools
+        - wheel
+        - python-build
+        # list libabseil here to ensure pinning correctly
+        - libabseil
+        - libprotobuf-static
+        - protobuf-bazel-rules
+        - flatbuffers
+        - grpc-bazel-rules
+        - libgrpc
+        - openssl
         - zlib
-    - if: unix
-      then:
-        # Conda clang config files inject "<CFGDIR>/../include" (BUILD_PREFIX/include),
-        # which causes Bazel absolute include checks to report build_env paths.
-        - clang-no-conda-cfg
-    - unzip
-    # Keep bazel listed twice here to help the migrators track dependencies
-    - bazel
-    - bazel 9.2.*
-    - bazel-toolchain >=0.5.8
-    # need protoc
-    - libprotobuf
-    - libprotobuf-static
-    # needs protoc-gen-grpc
-    - libgrpc
-    # needs flatc
-    - flatbuffers
-    # list libabseil here to ensure pinning correctly
-    - libabseil
-    - sed
-  host:
-    - if: cuda_compiler_version != "None"
-      then:
-        - cuda-cudart-dev
-        - cuda-cupti-dev
-        - cuda-nvrtc-dev
-        - cuda-nvcc-tools
-        - cuda-nvml-dev
-        - cuda-nvtx-dev
-        - cuda-version ${{ cuda_compiler_version }}.*
-        - cudnn
-        - libcublas-dev
-        - libcufft-dev
-        - libcurand-dev
-        - libcusolver-dev
-        - libcusparse-dev
-        - libnvjitlink-dev
-        - nccl
-    - python
-    - pip
-    - numpy
-    - setuptools
-    - wheel
-    - python-build
-    # list libabseil here to ensure pinning correctly
-    - libabseil
-    - libprotobuf-static
-    - protobuf-bazel-rules
-    - flatbuffers
-    - grpc-bazel-rules
-    - libgrpc
-    - openssl
-    - zlib
-    - re2
-    - if: (osx and x86_64) or linux
-      then: onednn
-    - if: linux and x86_64
-      then: onednn-cpu-threadpool
-  run:
-    - python
-    - numpy >=2.0
-    - scipy >=1.14
-    - ml_dtypes >=0.5.0
-    - if: linux and x86_64
-      then: onednn-cpu-threadpool
-    - if: cuda_compiler_version != "None"
-      then:
-        - __cuda
-        - cuda-nvcc-tools
-        # Workaround for https://github.com/conda-forge/jaxlib-feedstock/pull/288#issuecomment-2511925904
-        - cuda-cupti-dev
-        - libcublas-dev
-        - libcufft-dev
-        - libcurand-dev
-        - libcusolver-dev
-        - libcusparse-dev
-  run_constraints:
-    - jax >=${{ version }}
+        - re2
+        - if: (osx and x86_64) or linux
+          then: onednn
+        - if: linux and x86_64
+          then: onednn-cpu-threadpool
 
-tests:
-  - python:
-      imports:
-        - jaxlib
-        - jaxlib.xla_client
-      pip_check: true
-  - package_contents:
-      site_packages:
-        - jaxlib-${{ version }}.dist-info/METADATA
-  - files:
-      recipe:
-        - test_jaxlib.py
-    script:
-      - python test_jaxlib.py
+  - package:
+      name: jaxlib
+    inherit: jaxlib-build
+    build:
+      string: ${{ "cpu" if cuda_compiler_version == "None" else "cuda" + (cuda_compiler_version | replace('.', '')) }}_py${{ python | version_to_buildstring }}h${{ hash }}_${{ build if cuda_compiler_version == "None" else build + 200 }}
+      files:
+        exclude:
+          - include/xla/**
+    requirements:
+      run:
+        - python
+        - numpy >=2.0
+        - scipy >=1.14
+        - ml_dtypes >=0.5.0
+        - if: linux and x86_64
+          then: onednn-cpu-threadpool
+        - if: cuda_compiler_version != "None"
+          then:
+            - __cuda
+            - cuda-nvcc-tools
+            # Workaround for https://github.com/conda-forge/jaxlib-feedstock/pull/288#issuecomment-2511925904
+            - cuda-cupti-dev
+            - libcublas-dev
+            - libcufft-dev
+            - libcurand-dev
+            - libcusolver-dev
+            - libcusparse-dev
+      run_constraints:
+        - jax >=${{ version }}
+    tests:
+      - python:
+          imports:
+            - jaxlib
+            - jaxlib.xla_client
+          pip_check: true
+      - package_contents:
+          site_packages:
+            - jaxlib-${{ version }}.dist-info/METADATA
+      - files:
+          recipe:
+            - test_jaxlib.py
+        script:
+          - python test_jaxlib.py
+
+  - package:
+      name: pjrt-c-api-headers
+    inherit:
+      from: jaxlib-build
+      run_exports: false
+    build:
+      noarch: generic
+      string: h${{ hash }}_${{ build }}
+      skip: not (linux and x86_64 and cuda_compiler_version == "None" and match(python, "3.12.*"))
+      files:
+        include:
+          - include/xla/**
+    tests:
+      - package_contents:
+          include:
+            - xla/pjrt/c/pjrt_c_api.h
+            - xla/pjrt/c/pjrt_c_api_profiler_extension.h
+            - xla/backends/profiler/plugin/profiler_c_api.h
+    about:
+      summary: "XLA PJRT C API headers"
 
 about:
   license: Apache-2.0
@@ -147,6 +181,7 @@ about:
   repository: http://github.com/jax-ml/jax
 
 extra:
+  feedstock-name: jaxlib
   recipe-maintainers:
     - mwyau
     - oursland

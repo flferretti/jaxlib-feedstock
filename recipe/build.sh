@@ -225,6 +225,27 @@ ${PYTHON} build/build.py build \
     --target_cpu_features default \
     ${EXTRA}
 
+BAZEL_OUTPUT_BASE=$(bazel info output_base)
+XLA_SRC_DIR=""
+for candidate in "${BAZEL_OUTPUT_BASE}"/external/*/xla/pjrt/c/pjrt_c_api.h; do
+  if [[ -f "${candidate}" ]]; then
+    XLA_SRC_DIR="${candidate%/xla/pjrt/c/pjrt_c_api.h}"
+    break
+  fi
+done
+if [[ -z "${XLA_SRC_DIR}" ]]; then
+  echo "Error: could not locate XLA PJRT C API headers in ${BAZEL_OUTPUT_BASE}/external" >&2
+  exit 1
+fi
+mkdir -p "${PREFIX}/include/xla/pjrt/c" "${PREFIX}/include/xla/backends/profiler/plugin"
+cp "${XLA_SRC_DIR}/xla/pjrt/c/pjrt_c_api.h" \
+   "${XLA_SRC_DIR}/xla/pjrt/c/pjrt_c_api_macros.h" \
+   "${XLA_SRC_DIR}/xla/pjrt/c/pjrt_c_api_device_event.h" \
+   "${XLA_SRC_DIR}/xla/pjrt/c/"pjrt_c_api_*_extension.h \
+   "${PREFIX}/include/xla/pjrt/c/"
+cp "${XLA_SRC_DIR}/xla/backends/profiler/plugin/profiler_c_api.h" \
+   "${PREFIX}/include/xla/backends/profiler/plugin/"
+
 pushd $SP_DIR
 ${PYTHON} -m pip install $SRC_DIR/dist/jaxlib-*.whl
 
